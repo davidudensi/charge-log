@@ -1,1 +1,833 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Charge Log</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='9' width='24' height='14' rx='3' fill='none' stroke='%230f766e' stroke-width='2.5'/%3E%3Crect x='27' y='13' width='3' height='6' rx='1' fill='%230f766e'/%3E%3Crect x='6' y='12' width='13' height='8' rx='1' fill='%230f766e'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* base reset (what the artifact host used to supply) */
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+/* Layout: single mobile column — header, sticky tab strip, one panel per tab (Log / Stats / History). Instrument-cluster feel: condensed numerals, battery gauge. */
+:root{
+  --bg:#eef2f1; --surface:#ffffff; --sunk:#e3eae8; --ink:#13201f; --muted:#5a6b68; --line:#d3dedb;
+  --accent:#0f766e; --accent-ink:#ffffff; --accent-soft:#cdeae6; --amber:#b45309; --amber-soft:#f6e3cc; --danger:#b42318;
+  --font-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --font-body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1514; --surface:#15201e; --sunk:#1b2826; --ink:#e4eeec; --muted:#8ea29f; --line:#263633;
+  --accent:#2cc9b5; --accent-ink:#04211e; --accent-soft:#16413c; --amber:#f0a03c; --amber-soft:#3a2a14; --danger:#f97066; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1514; --surface:#15201e; --sunk:#1b2826; --ink:#e4eeec; --muted:#8ea29f; --line:#263633;
+  --accent:#2cc9b5; --accent-ink:#04211e; --accent-soft:#16413c; --amber:#f0a03c; --amber-soft:#3a2a14; --danger:#f97066; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:16px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+.wrap{max-width:560px;margin:0 auto}
+header{padding-block:18px 10px;display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+h1{font-family:var(--font-display);font-weight:700;font-size:30px;line-height:1;margin:0;letter-spacing:.01em}
+.car{color:var(--muted);font-size:13px;margin-top:4px}
+.mode{font-size:12px;color:var(--muted);text-align:right}
+nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+nav button{font:600 15px var(--font-body);padding:10px 0;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
+nav button[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+section{display:flex;flex-direction:column;gap:14px;padding-top:8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.big{font-family:var(--font-display);font-weight:600;font-size:34px;line-height:1;font-variant-numeric:tabular-nums}
+.unit{font-size:15px;color:var(--muted);font-family:var(--font-body);font-weight:500;margin-left:3px}
+.now{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.now .sub{font-size:13px;color:var(--muted)}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choice button{padding:16px 12px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px;font:inherit}
+.choice button b{font-family:var(--font-display);font-size:21px;font-weight:600}
+.choice button span{font-size:13px;color:var(--muted)}
+.choice button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+form{display:flex;flex-direction:column;gap:12px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label{font-size:13px;color:var(--muted);font-weight:500}
+input,select{font:500 17px var(--font-body);padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--sunk);color:var(--ink);width:100%;min-width:0}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.hint{font-size:13px;color:var(--muted)}
+.primary{font:600 17px var(--font-body);padding:14px;border-radius:12px;border:0;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.ghost{font:500 14px var(--font-body);padding:8px 12px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.gauge{position:relative;height:30px;border-radius:7px;border:2px solid var(--ink);background:var(--sunk);overflow:hidden}
+.gauge::after{content:"";position:absolute;right:-8px;top:8px;width:5px;height:10px;background:var(--ink);border-radius:0 2px 2px 0}
+.gauge .base{position:absolute;inset:0 auto 0 0;background:var(--muted);opacity:.35}
+.gauge .add{position:absolute;top:0;bottom:0;background:var(--accent)}
+.gauge-wrap{padding-right:8px}
+.gauge-read{display:flex;justify-content:space-between;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.gauge-read b{color:var(--ink)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{font:600 14px var(--font-body);padding:7px 14px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.tile .big{font-size:30px}
+.tile .note{font-size:12px;color:var(--muted)}
+.tile.cost .big{color:var(--amber)}
+.banner{background:var(--amber-soft);color:var(--ink);border-radius:12px;padding:12px 14px;font-size:14px}
+.chart svg{width:100%;height:auto;display:block}
+.chart text{fill:var(--muted);font:11px var(--font-body)}
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th{text-align:right;font-weight:600;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;padding:6px 4px;border-bottom:1px solid var(--line)}
+td{text-align:right;padding:8px 4px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+.list{display:flex;flex-direction:column}
+.item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.tag{font:700 12px var(--font-display);letter-spacing:.06em;text-transform:uppercase;padding:4px 8px;border-radius:6px}
+.tag.c{background:var(--accent-soft);color:var(--accent)}
+.tag.d{background:var(--sunk);color:var(--muted)}
+.item .main{min-width:0}
+.item .t{font-weight:600}
+.item .s{font-size:13px;color:var(--muted)}
+.del{font:500 13px var(--font-body);border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:8px;padding:6px 10px;cursor:pointer}
+.del.arm{border-color:var(--danger);color:var(--danger)}
+details summary{cursor:pointer;font-weight:600}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:500;z-index:20;max-width:calc(100% - 32px)}
+.empty{color:var(--muted);font-size:15px;padding:8px 0}
+.carpick{font:600 16px var(--font-body);padding:7px 10px;margin-top:8px;width:auto;max-width:100%;background:var(--surface)}
+.divider{border-top:1px solid var(--line);padding-top:12px}
+.acts{display:flex;flex-direction:column;gap:6px}
+.editbar{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.editbar .ghost{background:var(--surface)}
+.stack{display:flex;flex-direction:column;gap:10px}
+.sess{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.sess .d{grid-column:1/3}
+.toggle{display:flex;gap:10px;align-items:flex-start;font-size:15px;cursor:pointer}
+.toggle input{width:20px;height:20px;padding:0;margin-top:2px;flex:none;accent-color:var(--accent)}
+.res-top{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.res-top>div{min-width:0}
+.res-top .big{font-size:26px}
+.res-top .note{font-size:12px;color:var(--muted)}
+.status{padding:10px 12px;border-radius:10px;font-weight:500;font-size:15px}
+.status.ok{background:var(--accent-soft)}
+.status.warn{background:var(--amber-soft)}
+.plan-s{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.plan-s .head{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.plan-s .s{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.plan-s .ghost{align-self:flex-start}
+.gauge.sm{height:18px;border-width:1.5px;border-radius:5px}
+.gauge.sm::after{top:4px;height:7px;right:-6px;width:4px}
+.ch-item{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.ch-item>div{min-width:0}
+.ch-item .s{font-size:13px;color:var(--muted)}
+.pill{font:600 12px var(--font-body);padding:5px 10px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+.pill[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.danger{color:var(--danger);border-color:var(--line)}
+@media (prefers-reduced-motion:no-preference){.gauge .add,.gauge .base{transition:all .25s ease}}
+textarea{font:12px ui-monospace,Menlo,monospace;width:100%;background:var(--sunk);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px}
+.linkbtn{font:500 13px var(--font-body);background:none;border:0;color:var(--accent);padding:4px 0;cursor:pointer;text-decoration:underline}
+body.booting nav,body.booting section{display:none!important}
+body.signed-out nav,body.signed-out section:not(#p-auth),body.signed-out .carpick,body.signed-out #carLine{display:none!important}
+</style>
+</head>
+<body class="booting">
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Charge Log</h1>
+      <select class="carpick" id="car-pick" aria-label="Car"></select>
+      <div class="car" id="carLine">62.1 kWh usable</div>
+    </div>
+    <div class="mode"><div id="mode">Connecting…</div><button class="linkbtn" id="signout" type="button" hidden>Sign out</button></div>
+  </header>
+
+  <nav role="tablist">
+    <button id="tab-log" role="tab" aria-selected="true" data-tab="log">Log</button>
+    <button id="tab-plan" role="tab" aria-selected="false" data-tab="plan">Plan</button>
+    <button id="tab-stats" role="tab" aria-selected="false" data-tab="stats">Stats</button>
+    <button id="tab-hist" role="tab" aria-selected="false" data-tab="hist">History</button>
+  </nav>
+
+  <!-- SIGN IN -->
+  <section id="p-auth" hidden>
+    <form class="card" id="a-form">
+      <div class="label">Sign in</div>
+      <div class="hint">Enter your email and you'll get a sign-in link. Your log syncs to every device you sign in on.</div>
+      <div class="field"><label for="a-email">Email</label><input id="a-email" type="email" autocomplete="email" required></div>
+      <button class="primary" id="a-send" type="submit">Email me a sign-in link</button>
+      <div class="hint" id="a-msg" role="status"></div>
+    </form>
+  </section>
+
+  <!-- LOG -->
+  <section id="p-log">
+    <div class="card">
+      <div class="label">Last known</div>
+      <div class="now">
+        <div><div class="big" id="nowPct">–<span class="unit">%</span></div><div class="sub" id="nowPctWhen">No entries yet</div></div>
+        <div><div class="big" id="nowOdo">–<span class="unit">mi</span></div><div class="sub">Odometer</div></div>
+      </div>
+    </div>
+
+    <div class="banner editbar" id="editBar" hidden><span id="editText"></span><button class="ghost" id="editCancel" type="button">Cancel</button></div>
+
+    <div class="choice">
+      <button id="pick-charge" aria-pressed="true" data-form="charge"><b>After a charge</b><span>Battery %, kWh, cost</span></button>
+      <button id="pick-day" aria-pressed="false" data-form="day"><b>End of day</b><span>Odometer and battery %</span></button>
+    </div>
+
+    <form class="card" id="f-charge">
+      <div class="row">
+        <div class="field"><label for="c-sdate">Started (date)</label><input id="c-sdate" type="date" required></div>
+        <div class="field"><label for="c-stime">Started (time)</label><input id="c-stime" type="time" required></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="c-date">Finished (date)</label><input id="c-date" type="date" required></div>
+        <div class="field"><label for="c-time">Finished (time)</label><input id="c-time" type="time" required></div>
+      </div>
+      <div class="gauge-read"><span id="t-read"></span></div>
+      <div class="row">
+        <div class="field"><label for="c-start">Battery before (%)</label><input id="c-start" type="number" inputmode="decimal" min="0" max="100" step="1" required></div>
+        <div class="field"><label for="c-end">Battery after (%)</label><input id="c-end" type="number" inputmode="decimal" min="0" max="100" step="1" required></div>
+      </div>
+      <div class="gauge-wrap"><div class="gauge" aria-hidden="true"><div class="base" id="g-base"></div><div class="add" id="g-add"></div></div></div>
+      <div class="gauge-read"><span id="g-pct">Enter before and after</span><span id="g-kwh"></span></div>
+      <div class="row">
+        <div class="field"><label for="c-kwh">kWh added</label><input id="c-kwh" type="number" inputmode="decimal" min="0" step="0.1" placeholder="optional"></div>
+        <div class="field"><label for="c-cost">Cost (£)</label><input id="c-cost" type="number" inputmode="decimal" min="0" step="0.01" placeholder="optional"></div>
+      </div>
+      <div class="field"><label for="c-where">Where</label>
+        <select id="c-where"><option value="home">Home</option><option value="public">Public charger</option><option value="work">Work</option></select>
+      </div>
+      <div class="gauge-read"><span id="c-costest"></span></div>
+      <div class="hint" id="c-hint">Leave kWh blank to estimate it from the % change. Leave cost blank on a home charge and it's worked out from your Octopus Go rates, split by how much of the charge fell in the off-peak window.</div>
+      <button class="primary" id="c-submit" type="submit">Save charge</button>
+    </form>
+
+    <form class="card" id="f-day" hidden>
+      <div class="row">
+        <div class="field"><label for="d-date">Date</label><input id="d-date" type="date" required></div>
+        <div class="field"><label for="d-time">Time</label><input id="d-time" type="time" required></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="d-odo">Odometer (mi)</label><input id="d-odo" type="number" inputmode="decimal" min="0" step="1" required></div>
+        <div class="field"><label for="d-pct">Battery now (%)</label><input id="d-pct" type="number" inputmode="decimal" min="0" max="100" step="1" required></div>
+      </div>
+      <div class="hint" id="d-hint">Log this once each evening, after your last drive.</div>
+      <button class="primary" id="d-submit" type="submit">Save end of day</button>
+    </form>
+
+    <details class="card" id="settings">
+      <summary>Cars and tariff settings</summary>
+      <div class="label">This car</div>
+      <div class="row">
+        <div class="field"><label for="s-name">Name</label><input id="s-name" type="text" maxlength="40"></div>
+        <div class="field"><label for="s-kwh">Usable battery (kWh)</label><input id="s-kwh" type="number" inputmode="decimal" step="0.1" min="1"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="s-ac">Max AC speed (kW)</label><input id="s-ac" type="number" inputmode="decimal" step="0.1" min="1"></div>
+        <div class="field"><label for="s-dc">Max rapid speed (kW)</label><input id="s-dc" type="number" inputmode="decimal" step="1" min="1"></div>
+      </div>
+      <div class="hint">The S5 Trophy takes up to 6.6 kW from a home or AC charger and 139 kW on a rapid charger. Plans never go faster than these.</div>
+      <div class="label">Home tariff (Octopus Go)</div>
+      <div class="row">
+        <div class="field"><label for="s-off">Off-peak (£/kWh)</label><input id="s-off" type="number" inputmode="decimal" step="0.0001" min="0" placeholder="from your bill"></div>
+        <div class="field"><label for="s-peak">Peak (£/kWh)</label><input id="s-peak" type="number" inputmode="decimal" step="0.0001" min="0" placeholder="from your bill"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="s-ostart">Off-peak starts</label><input id="s-ostart" type="time"></div>
+        <div class="field"><label for="s-oend">Off-peak ends</label><input id="s-oend" type="time"></div>
+      </div>
+      <div class="hint">Enter the unit rates (including VAT) from your Octopus account, since they vary by region. The window defaults to 00:30–05:30.</div>
+      <div class="field"><label for="s-loss">Charging losses (%)</label><input id="s-loss" type="number" inputmode="decimal" step="1" min="0" max="40"></div>
+      <div class="hint">Energy lost between the socket and the battery. A 3-pin plug typically loses 10–15%. Plans use this to work out how much you pay for.</div>
+      <button class="ghost" id="s-save" type="button">Save settings</button>
+      <div class="label divider">Chargers</div>
+      <div id="s-chargers"></div>
+      <div class="row">
+        <div class="field"><label for="ch-name">Name</label><input id="ch-name" type="text" maxlength="30" placeholder="e.g. 7 kW wallbox"></div>
+        <div class="field"><label for="ch-kw">Power (kW)</label><input id="ch-kw" type="number" inputmode="decimal" step="0.1" min="0.5"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="ch-type">Paid at</label><select id="ch-type"><option value="home">Home tariff</option><option value="public">Fixed price</option></select></div>
+        <div class="field"><label for="ch-price">Price (£/kWh)</label><input id="ch-price" type="number" inputmode="decimal" step="0.01" min="0" placeholder="fixed price only"></div>
+      </div>
+      <button class="ghost" id="ch-add" type="button">Add charger</button>
+      <div class="label divider">Add another car</div>
+      <div class="row">
+        <div class="field"><label for="n-name">Name</label><input id="n-name" type="text" maxlength="40" placeholder="e.g. Partner's Kona"></div>
+        <div class="field"><label for="n-kwh">Usable battery (kWh)</label><input id="n-kwh" type="number" inputmode="decimal" step="0.1" min="1"></div>
+      </div>
+      <div class="hint">Each car keeps its own log and stats. The home tariff above is shared by all cars.</div>
+      <button class="ghost" id="n-add" type="button">Add car</button>
+      <button class="ghost danger" id="s-delcar" type="button" hidden>Remove this car</button>
+      <div class="label divider">Your data</div>
+      <button class="ghost" id="ex-btn" type="button">Copy all my data (JSON)</button>
+      <textarea id="ex-out" rows="6" readonly hidden aria-label="Exported data" style="font:12px ui-monospace,Menlo,monospace;width:100%;background:var(--sunk);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px"></textarea>
+      <div class="hint">Copies every car's entries and your settings, as a backup or for moving the log to another app.</div>
+      <div class="field"><label for="im-in">Import</label><textarea id="im-in" rows="5" placeholder="Paste the text from “Copy all my data” here"></textarea></div>
+      <button class="ghost" id="im-btn" type="button">Import</button>
+    </details>
+  </section>
+
+  <!-- PLAN -->
+  <section id="p-plan" hidden>
+    <div class="card">
+      <div class="row">
+        <div class="field"><label for="p-from">Battery now (%)</label><input id="p-from" type="number" inputmode="decimal" min="0" max="100" step="1"></div>
+        <div class="field"><label for="p-to">Charge to (%)</label><input id="p-to" type="number" inputmode="decimal" min="1" max="100" step="1" value="80"></div>
+      </div>
+      <div class="chips" id="p-tochips"><button type="button" data-v="80">80%</button><button type="button" data-v="90">90%</button><button type="button" data-v="100">100%</button></div>
+      <div class="field"><label for="p-charger">Charger</label><select id="p-charger"></select></div>
+      <div class="hint" id="p-power"></div>
+    </div>
+    <div class="card">
+      <div class="label">When</div>
+      <div class="chips" id="p-mode"><button type="button" data-m="one">One session</button><button type="button" data-m="nights">Split over nights</button><button type="button" data-m="custom">My own times</button></div>
+      <div class="stack" id="pm-one">
+        <div class="chips" id="p-startchips"><button type="button" data-s="offpeak">Next off-peak</button><button type="button" data-s="now">Now</button><button type="button" data-s="pick">Pick a time</button></div>
+        <div class="row" id="p-pick" hidden>
+          <div class="field"><label for="p-sdate">Start date</label><input id="p-sdate" type="date"></div>
+          <div class="field"><label for="p-stime">Start time</label><input id="p-stime" type="time"></div>
+        </div>
+      </div>
+      <div class="stack" id="pm-nights" hidden>
+        <div class="row">
+          <div class="field"><label for="p-nights">Number of nights</label><input id="p-nights" type="number" inputmode="numeric" min="1" max="14" step="1" value="2"></div>
+          <div class="field"><label for="p-nfirst">First window on</label><input id="p-nfirst" type="date"></div>
+        </div>
+        <div class="hint" id="p-winhint"></div>
+      </div>
+      <div class="stack" id="pm-custom" hidden>
+        <div class="stack" id="p-sessions"></div>
+        <button class="ghost" id="p-addsess" type="button">Add a session</button>
+      </div>
+      <label class="toggle" id="p-drivewrap" for="p-drive" hidden><input id="p-drive" type="checkbox"><span>Allow for daily driving between sessions<br><span class="hint" id="p-driveinfo"></span></span></label>
+    </div>
+    <div class="card" id="p-result"></div>
+  </section>
+
+  <!-- STATS -->
+  <section id="p-stats" hidden>
+    <div class="chips" id="period">
+      <button id="per-7" data-p="7" aria-pressed="true">7 days</button>
+      <button id="per-30" data-p="30" aria-pressed="false">30 days</button>
+      <button id="per-all" data-p="all" aria-pressed="false">All time</button>
+    </div>
+    <div class="banner" id="exampleBanner" hidden>These are example figures. Your own stats appear once you've logged an end-of-day entry after a charge, or two end-of-day entries.</div>
+    <div class="tiles" id="tiles"></div>
+    <div class="card chart"><div class="label">Miles per day</div><div id="chartMiles"></div></div>
+    <div class="card chart"><div class="label">Battery used per day (%)</div><div id="chartPct"></div></div>
+    <div class="card"><div class="label">Day by day</div><div class="tbl" id="dayTable"></div><div class="hint" id="pendingNote"></div></div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="p-hist" hidden>
+    <div class="card"><div class="list" id="histList"></div></div>
+  </section>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const DEFAULTS={usableKwh:62.1,homeRate:null,offRate:null,peakRate:null,offStart:'00:30',offEnd:'05:30'};
+let entries=[], allEntries=[], settings={...DEFAULTS}, store=null, period='7', editing=null;
+let carId=null;try{carId=localStorage.getItem('ev-car');}catch(e){}
+function cars(){return (settings.cars&&settings.cars.length)?settings.cars:[{id:'car1',name:'MG S5 Trophy',usableKwh:Number(settings.usableKwh)||62.1}];}
+function curCar(){const cs=cars();return cs.find(c=>c.id===carId)||cs[0];}
+function derive(){const id=curCar().id;entries=allEntries.filter(e=>(e.carId||'car1')===id);}
+function setCar(id){carId=id;try{localStorage.setItem('ev-car',id);}catch(e){}['c-start','d-odo'].forEach(x=>$(x).value='');render();}
+
+/* ---------- storage (Supabase) ---------- */
+const SB_URL='https://fnpwosvnmjholuzdssvp.supabase.co';
+const SB_KEY='sb_publishable_11D-K40u05ophV_T_xiCSg_6TMGBDUF';
+const sb=window.supabase&&window.supabase.createClient?window.supabase.createClient(SB_URL,SB_KEY):null;
+let user=null,channel=null;
+const num=v=>v==null||v===''?null:Number(v);
+const iso=t=>t?new Date(t).toISOString():null;
+function toRow(e){return {id:e.id,car_id:e.carId||'car1',kind:e.kind,date:e.date,ts:iso(e.ts),start_ts:iso(e.startTs),
+  start_pct:num(e.startPct),end_pct:num(e.endPct),pct:num(e.pct),odo:num(e.odo),odo_start:num(e.odoStart),
+  kwh:num(e.kwh),cost:num(e.cost),location:e.where??null};}
+function fromRow(r){return {id:r.id,carId:r.car_id,kind:r.kind,date:r.date,ts:Date.parse(r.ts),startTs:r.start_ts?Date.parse(r.start_ts):null,
+  startPct:num(r.start_pct),endPct:num(r.end_pct),pct:num(r.pct),odo:num(r.odo),odoStart:num(r.odo_start),
+  kwh:num(r.kwh),cost:num(r.cost),where:r.location};}
+/* a per-account copy in this browser, so the page opens instantly and still shows your log offline */
+const cacheKey=()=>'charge-log-cache:'+user.id;
+function cacheSave(){if(!user)return;try{localStorage.setItem(cacheKey(),JSON.stringify({entries:allEntries,settings}));}catch(e){}}
+function cacheLoad(){try{const r=JSON.parse(localStorage.getItem(cacheKey())||'null');if(r){allEntries=r.entries||[];settings={...DEFAULTS,...(r.settings||{})};return true;}}catch(e){}return false;}
+let renderTimer=null;
+function changed(){cacheSave();clearTimeout(renderTimer);renderTimer=setTimeout(render,30);}
+function applyEntry(e){allEntries=allEntries.filter(x=>x.id!==e.id).concat(e);changed();}
+function dropEntry(id){if(allEntries.some(x=>x.id===id)){allEntries=allEntries.filter(x=>x.id!==id);changed();}}
+function applySettings(d){const {kind,...rest}=d||{};settings={...DEFAULTS,...rest};changed();}
+function fail(error){const e=new Error(error.message||'Save failed');e.code=error.code;throw e;}
+const remote={
+  async put(e){const {error}=await sb.from('entries').upsert(toRow(e));if(error)fail(error);applyEntry(e);},
+  async del(id){const {error}=await sb.from('entries').delete().eq('id',id);if(error)fail(error);dropEntry(id);},
+  async saveSettings(s){const {kind,...data}=s;
+    const {error}=await sb.from('settings').upsert({user_id:user.id,data,updated_at:new Date().toISOString()});
+    if(error)fail(error);applySettings(data);}
+};
+const setMode=t=>{$('mode').textContent=t;};
+const syncedLabel=()=>'Synced'+(user&&user.email?' · '+user.email:'');
+async function loadAll(){
+  const rows=[];
+  for(let from=0;;from+=1000){
+    const {data,error}=await sb.from('entries').select('*').order('ts').range(from,from+999);
+    if(error)throw error;rows.push(...data);if(data.length<1000)break;
+  }
+  const {data:st,error:e2}=await sb.from('settings').select('data').maybeSingle();if(e2)throw e2;
+  allEntries=rows.map(fromRow);settings={...DEFAULTS,...((st&&st.data)||{})};cacheSave();render();
+}
+function subscribe(){
+  if(channel)sb.removeChannel(channel);
+  const mine={schema:'public',filter:'user_id=eq.'+user.id};
+  channel=sb.channel('charge-log-'+user.id)
+    .on('postgres_changes',{event:'INSERT',table:'entries',...mine},p=>applyEntry(fromRow(p.new)))
+    .on('postgres_changes',{event:'UPDATE',table:'entries',...mine},p=>applyEntry(fromRow(p.new)))
+    /* delete events can't be filtered; they carry only the id, and only ids we hold are removed */
+    .on('postgres_changes',{event:'DELETE',schema:'public',table:'entries'},p=>{if(p.old&&p.old.id)dropEntry(p.old.id);})
+    .on('postgres_changes',{event:'*',table:'settings',...mine},p=>{if(p.new&&p.new.data)applySettings(p.new.data);})
+    .subscribe();
+}
+async function startSession(session){
+  if(user&&user.id===session.user.id)return;
+  user=session.user;store=remote;
+  document.body.classList.remove('booting','signed-out');$('p-auth').hidden=true;$('signout').hidden=false;
+  if(cacheLoad())render();
+  setMode('Loading…');
+  try{await loadAll();setMode(syncedLabel());}catch(e){setMode('Can’t reach your log. Showing your last copy.');}
+  subscribe();
+}
+function signedOut(){
+  user=null;store=null;if(channel){sb.removeChannel(channel);channel=null;}
+  allEntries=[];settings={...DEFAULTS};
+  document.body.classList.remove('booting');document.body.classList.add('signed-out');
+  $('p-auth').hidden=false;$('signout').hidden=true;setMode('');render();
+}
+
+/* ---------- helpers ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const todayStr=(d=new Date())=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const nowTime=(d=new Date())=>pad(d.getHours())+':'+pad(d.getMinutes());
+const tsOf=(date,time)=>new Date(date+'T'+(time||'12:00')).getTime();
+const dayNum=date=>Math.round(new Date(date+'T12:00').getTime()/864e5);
+const fmt=(n,dp=0)=>n==null||!isFinite(n)?'–':n.toLocaleString('en-GB',{minimumFractionDigits:dp,maximumFractionDigits:dp});
+const niceDate=date=>new Date(date+'T12:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const shortDate=date=>new Date(date+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+function toast(msg){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,2400);}
+const usable=()=>Number(curCar().usableKwh)||62.1;
+function chargeKwh(c){return c.kwh!=null&&c.kwh!==''?Number(c.kwh):Math.max(0,c.endPct-c.startPct)/100*usable();}
+const minOf=t=>{const [h,m]=(t||'00:00').split(':').map(Number);return h*60+m;};
+function offPeakShare(startTs,endTs){
+  if(!startTs||!endTs||endTs<=startTs)return null;
+  const s=minOf(settings.offStart),e=minOf(settings.offEnd),inWin=m=>s<=e?(m>=s&&m<e):(m>=s||m<e);
+  let tot=0,off=0;for(let t=startTs;t<endTs;t+=60000){const d=new Date(t);tot++;if(inWin(d.getHours()*60+d.getMinutes()))off++;}
+  return tot?off/tot:null;
+}
+function homeRate(share){
+  const off=settings.offRate!=null&&settings.offRate!==''?Number(settings.offRate):null;
+  const peak=settings.peakRate!=null&&settings.peakRate!==''?Number(settings.peakRate):null;
+  const legacy=settings.homeRate?Number(settings.homeRate):null;
+  if(off==null&&peak==null)return legacy;
+  if(share==null)return off??peak;
+  return share*(off??peak)+(1-share)*(peak??off);
+}
+function chargeCost(c){if(c.cost!=null&&c.cost!=='')return Number(c.cost);if(c.where==='home'){const r=homeRate(offPeakShare(c.startTs,c.ts));if(r!=null)return chargeKwh(c)*r;}return null;}
+
+/* ---------- maths ---------- */
+function intervals(list){
+  const days=list.filter(e=>e.kind==='day').sort((a,b)=>a.ts-b.ts);
+  const charges=list.filter(e=>e.kind==='charge');
+  const t0=c=>c.startTs||c.ts;
+  const first=charges.filter(c=>(c.odoStart!=null&&c.odoStart!=='')||(c.odo!=null&&c.odo!=='')).sort((a,b)=>t0(a)-t0(b))[0];
+  if(first&&days.length&&t0(first)<days[0].ts){const t=t0(first)-1;days.unshift({ts:t,date:todayStr(new Date(t)),odo:Number(first.odoStart!=null&&first.odoStart!==''?first.odoStart:first.odo),pct:first.startPct});}
+  const out=[];
+  for(let i=1;i<days.length;i++){
+    const P=days[i-1],D=days[i];
+    const cs=charges.filter(c=>c.ts>P.ts&&c.ts<=D.ts);
+    const added=cs.reduce((s,c)=>s+Math.max(0,c.endPct-c.startPct),0);
+    const miles=D.odo-P.odo, used=P.pct+added-D.pct;
+    out.push({date:D.date,miles,used,kwh:used/100*usable(),span:Math.max(1,dayNum(D.date)-dayNum(P.date)),added});
+  }
+  return out;
+}
+function summarise(list,per){
+  const all=intervals(list);
+  const cut=per==='all'?-Infinity:dayNum(todayStr())-Number(per)+1;
+  const iv=all.filter(x=>dayNum(x.date)>=cut);
+  const ch=list.filter(e=>e.kind==='charge'&&dayNum(e.date)>=cut);
+  const T=iv.reduce((a,x)=>({miles:a.miles+x.miles,used:a.used+x.used,kwh:a.kwh+x.kwh,span:a.span+x.span}),{miles:0,used:0,kwh:0,span:0});
+  let costSum=0,costKwh=0,spent=0,kwhIn=0;
+  ch.forEach(c=>{const k=chargeKwh(c),p=chargeCost(c);kwhIn+=k;if(p!=null){spent+=p;costSum+=p;costKwh+=k;}});
+  // price per kWh: priced charges in period, else all priced charges
+  if(!costKwh){list.filter(e=>e.kind==='charge').forEach(c=>{const p=chargeCost(c);if(p!=null){costSum+=p;costKwh+=chargeKwh(c);}});}
+  const ppk=costKwh?costSum/costKwh:null;
+  const pos=v=>v>0?v:null;
+  return {iv,charges:ch.length,kwhIn,spent,ppk,
+    avgMiles:T.span?T.miles/T.span:null, avgUsed:T.span?T.used/T.span:null,
+    miPerPct:pos(T.used)?T.miles/T.used:null, miKwh:pos(T.kwh)?T.miles/T.kwh:null,
+    ppm:ppk!=null&&pos(T.miles)?ppk*T.kwh/T.miles*100:null, totalMiles:T.miles};
+}
+function exampleEntries(){
+  const out=[];const base=new Date();let odo=8420,pct=82;const miles=[28,41,12,35,0,64,22,30,38,15,26,44,19,33];
+  for(let i=miles.length;i>=0;i--){
+    const d=new Date(base);d.setDate(d.getDate()-i);const ds=todayStr(d);
+    const m=i===miles.length?0:miles[miles.length-1-i];
+    odo+=m;pct=Math.round(pct-m/2.9);
+    if(pct<35){out.push({id:'xc'+i,kind:'charge',date:ds,ts:tsOf(ds,'07:00'),startPct:pct,endPct:90,where:'home',kwh:(90-pct)/100*62.1*1.08,cost:(90-pct)/100*62.1*1.08*0.07});pct=90;pct=Math.round(pct-m/2.9);}
+    out.push({id:'xd'+i,kind:'day',date:ds,ts:tsOf(ds,'21:30'),odo,pct});
+  }
+  return out;
+}
+
+/* ---------- render ---------- */
+function render(){
+  derive();const car=curCar(),cs=cars();
+  const pick=$('car-pick');pick.innerHTML='';
+  cs.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.name;pick.appendChild(o);});
+  const ao=document.createElement('option');ao.value='__add';ao.textContent='+ Add a car…';pick.appendChild(ao);pick.value=car.id;
+  $('carLine').textContent=fmt(usable(),1)+' kWh usable';
+  if(document.activeElement!==$('s-kwh'))$('s-kwh').value=usable();
+  if(document.activeElement!==$('s-name'))$('s-name').value=car.name;
+  $('s-delcar').hidden=cs.length<2||entries.length>0;
+  [['s-ac',acKw()],['s-dc',dcKw()],['s-loss',Math.round(loss()*100)]].forEach(([id,v])=>{if(document.activeElement!==$(id))$(id).value=v;});
+  renderChargers();renderPlan();
+  [['s-off','offRate'],['s-peak','peakRate'],['s-ostart','offStart'],['s-oend','offEnd']].forEach(([id,k])=>{if(document.activeElement!==$(id))$(id).value=settings[k]??'';});
+  renderNow();renderStats();renderHistory();updateGauge();
+}
+function lastState(){
+  const sorted=entries.slice().sort((a,b)=>b.ts-a.ts);
+  const latest=sorted.find(e=>e.kind==='day'||e.kind==='charge');
+  const lastOdo=sorted.find(e=>e.odo!=null&&e.odo!=='');
+  let pct=null,when=null;
+  if(latest){pct=latest.kind==='day'?latest.pct:latest.endPct;when=latest;}
+  return {pct,when,odo:lastOdo?Number(lastOdo.odo):null};
+}
+function renderNow(){
+  const s=lastState();
+  $('nowPct').innerHTML=(s.pct==null?'–':fmt(s.pct))+'<span class="unit">%</span>';
+  $('nowOdo').innerHTML=(s.odo==null?'–':fmt(s.odo))+'<span class="unit">mi</span>';
+  $('nowPctWhen').textContent=s.when?(s.when.kind==='day'?'End of day, ':'After charge, ')+shortDate(s.when.date):'No entries yet';
+  if(s.pct!=null&&!$('c-start').value&&document.activeElement!==$('c-start'))$('c-start').placeholder='last: '+fmt(s.pct);
+  if(s.odo!=null)$('d-odo').placeholder='last: '+fmt(s.odo);
+}
+function tile(label,val,unit,note,cls=''){return `<div class="tile ${cls}"><div class="label">${label}</div><div class="big">${val}<span class="unit">${unit}</span></div>${note?`<div class="note">${note}</div>`:''}</div>`;}
+function renderStats(){
+  const useExample=intervals(entries).length===0;
+  const lastDay=entries.filter(e=>e.kind==='day').sort((a,b)=>b.ts-a.ts)[0];
+  const pending=entries.filter(e=>e.kind==='charge'&&(!lastDay||e.ts>lastDay.ts)).length;
+  $('pendingNote').textContent=!useExample&&pending?`${pending} charge${pending===1?'':'s'} since your last end-of-day entry will show here once you log the next one.`:'';
+  $('exampleBanner').hidden=!useExample;
+  const S=summarise(useExample?exampleEntries():entries,period);
+  const range=S.miPerPct?S.miPerPct*100:null;
+  $('tiles').innerHTML=
+    tile('Miles / day',fmt(S.avgMiles,1),'mi',`${fmt(S.totalMiles)} mi in period`)+
+    tile('Battery / day',fmt(S.avgUsed,1),'%','average used')+
+    tile('Miles per 1%',fmt(S.miPerPct,2),'mi',range?`≈ ${fmt(range)} mi full range`:'')+
+    tile('Efficiency',fmt(S.miKwh,2),'mi/kWh',S.miKwh?`${fmt(1000/S.miKwh)} Wh/mi`:'')+
+    tile('Cost per mile',fmt(S.ppm,1),'p',S.ppk!=null?`at £${fmt(S.ppk,3)}/kWh avg`:'add a cost or home rate','cost')+
+    tile('Spent charging','£'+fmt(S.spent,2),'',`${S.charges} charge${S.charges===1?'':'s'}, ${fmt(S.kwhIn,1)} kWh`,'cost');
+  const iv=S.iv.slice(-31);
+  $('chartMiles').innerHTML=barChart(iv.map(x=>({d:x.date,v:x.miles/x.span})),'mi');
+  $('chartPct').innerHTML=barChart(iv.map(x=>({d:x.date,v:x.used/x.span})),'%');
+  if(!S.iv.length){$('dayTable').innerHTML='<div class="empty">No complete days in this period yet.</div>';return;}
+  $('dayTable').innerHTML='<table><thead><tr><th>Day</th><th>Miles</th><th>Used</th><th>Charged</th><th>mi/kWh</th></tr></thead><tbody>'+
+    S.iv.slice().reverse().map(x=>`<tr><td>${niceDate(x.date)}${x.span>1?` <span class="hint">(${x.span}d)</span>`:''}</td><td>${fmt(x.miles)}</td><td>${fmt(x.used)}%</td><td>${x.added?'+'+fmt(x.added)+'%':'–'}</td><td>${x.kwh>0&&x.miles>0?fmt(x.miles/x.kwh,1):'–'}</td></tr>`).join('')+'</tbody></table>';
+}
+function barChart(data,unit){
+  if(!data.length)return '<div class="empty">Nothing to chart yet.</div>';
+  const W=340,H=150,L=30,R=6,T=10,B=22,iw=W-L-R,ih=H-T-B;
+  const max=Math.max(1,...data.map(d=>d.v));const step=max<=10?2:max<=25?5:max<=60?10:max<=120?20:50;const top=Math.ceil(max/step)*step;
+  const y=v=>T+ih-(Math.max(0,v)/top)*ih;const bw=iw/data.length;
+  let g='';for(let v=0;v<=top;v+=step){g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L-5}" y="${y(v)+4}" text-anchor="end">${v}</text>`;}
+  const avg=data.reduce((s,d)=>s+d.v,0)/data.length;
+  const every=Math.ceil(data.length/7);
+  let bars='';data.forEach((d,i)=>{const x=L+i*bw+bw*0.15,w=bw*0.7,h=Math.max(0,T+ih-y(d.v));
+    bars+=`<rect x="${x.toFixed(1)}" y="${y(d.v).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="var(--accent)" opacity="${i===data.length-1?1:.7}"><title>${shortDate(d.d)}: ${fmt(d.v,1)} ${unit}</title></rect>`;
+    if(i%every===0||i===data.length-1)bars+=`<text x="${(L+i*bw+bw/2).toFixed(1)}" y="${H-6}" text-anchor="middle">${new Date(d.d+'T12:00').getDate()}</text>`;});
+  const avgLine=`<line x1="${L}" x2="${W-R}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="4 3"/><text x="${W-R}" y="${y(avg)-4}" text-anchor="end" style="fill:var(--amber)">avg ${fmt(avg,1)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Bar chart">${g}${bars}${avgLine}</svg>`;
+}
+const acts=id=>`<div class="acts"><button class="del edit" data-edit="${id}">Edit</button><button class="del" data-id="${id}">Delete</button></div>`;
+const val=v=>v==null?'':v;
+function showForm(kind){document.querySelectorAll('.choice button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.form===kind));$('f-charge').hidden=kind!=='charge';$('f-day').hidden=kind!=='day';}
+function cancelEdit(){editing=null;$('editBar').hidden=true;$('c-submit').textContent='Save charge';$('d-submit').textContent='Save end of day';$('f-charge').reset();$('f-day').reset();setDefaults();renderNow();}
+function startEdit(id){
+  const e=allEntries.find(x=>x.id===id);if(!e)return;
+  editing=e;$('tab-log').click();showForm(e.kind);
+  const d=t=>todayStr(new Date(t)),t=t=>nowTime(new Date(t));
+  if(e.kind==='charge'){
+    $('c-sdate').value=e.startTs?d(e.startTs):e.date;$('c-stime').value=e.startTs?t(e.startTs):'';
+    $('c-date').value=e.date;$('c-time').value=t(e.ts);
+    $('c-start').value=val(e.startPct);$('c-end').value=val(e.endPct);$('c-kwh').value=val(e.kwh);$('c-cost').value=val(e.cost);
+    $('c-where').value=e.where||'home';
+    $('c-submit').textContent='Update charge';updateGauge();
+  }else{
+    $('d-date').value=e.date;$('d-time').value=t(e.ts);$('d-odo').value=val(e.odo);$('d-pct').value=val(e.pct);$('d-submit').textContent='Update end of day';
+  }
+  $('editText').textContent='Editing '+(e.kind==='charge'?'charge':'end of day')+' from '+niceDate(e.date);
+  $('editBar').hidden=false;window.scrollTo({top:0,behavior:'smooth'});
+}
+function renderHistory(){
+  const list=entries.slice().sort((a,b)=>b.ts-a.ts);
+  if(!list.length){$('histList').innerHTML='<div class="empty">Nothing logged yet. Start on the Log tab after your next charge or at the end of today.</div>';return;}
+  const chargesAsc=entries.filter(e=>e.kind==='charge'&&e.odo!=null&&e.odo!=='').sort((a,b)=>a.ts-b.ts);
+  const sinceLast={};chargesAsc.forEach((c,i)=>{if(c.odoStart!=null)sinceLast[c.id]=c.odo-c.odoStart;else if(i>0)sinceLast[c.id]=c.odo-chargesAsc[i-1].odo;});
+  $('histList').innerHTML=list.map(e=>{
+    let when=niceDate(e.date)+' · '+new Date(e.ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+    if(e.kind==='charge'){const k=chargeKwh(e),c=chargeCost(e),sh=offPeakShare(e.startTs,e.ts);
+      const tm=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+      if(e.startTs){const sd=todayStr(new Date(e.startTs));when=(sd===e.date?niceDate(e.date)+' · '+tm(e.startTs):niceDate(sd)+' '+tm(e.startTs)+' → '+niceDate(e.date))+(sd===e.date?'–':' ')+tm(e.ts)+(e.where==='home'&&sh!=null?' · '+fmt(sh*100)+'% off-peak':'');}
+      return `<div class="item"><span class="tag c">Charge</span><div class="main"><div class="t">${fmt(e.startPct)}% → ${fmt(e.endPct)}%</div><div class="s">${when}${e.odo!=null&&e.odo!==''?' · '+(e.odoStart!=null?fmt(e.odoStart)+' → ':'')+fmt(e.odo)+' mi':''}${sinceLast[e.id]!=null?' (+'+fmt(sinceLast[e.id])+' mi)':''}</div><div class="s">${fmt(k,1)} kWh${e.kwh==null||e.kwh===''?' est.':''}${c!=null?' · £'+fmt(c,2):''} · ${e.where||''}</div></div>${acts(e.id)}</div>`;}
+    return `<div class="item"><span class="tag d">Day end</span><div class="main"><div class="t">${fmt(e.odo)} mi · ${fmt(e.pct)}%</div><div class="s">${when}</div></div>${acts(e.id)}</div>`;
+  }).join('');
+}
+function updateTimes(){
+  const sd=$('c-sdate').value,st=$('c-stime').value,ed=$('c-date').value,et=$('c-time').value;
+  if(!sd||!st||!ed||!et){$('t-read').textContent='';$('c-costest').textContent='';return;}
+  const a=tsOf(sd,st),b=tsOf(ed,et);
+  if(b<=a){$('t-read').textContent='Finish should be after start. Overnight? Set the finish date to the next day.';$('c-costest').textContent='';return;}
+  const mins=Math.round((b-a)/60000),sh=offPeakShare(a,b);
+  $('t-read').innerHTML=`<b>${Math.floor(mins/60)}h ${pad(mins%60)}m</b> charging · ${fmt(sh*100)}% in off-peak window`;
+  const s=parseFloat($('c-start').value),e=parseFloat($('c-end').value),kv=$('c-kwh').value;
+  const kwh=kv!==''?+kv:(!isNaN(s)&&!isNaN(e)&&e>s?(e-s)/100*usable():null);
+  if($('c-where').value!=='home'||$('c-cost').value!==''||kwh==null){$('c-costest').textContent='';return;}
+  const r=homeRate(sh);
+  $('c-costest').innerHTML=r==null?'Add your Octopus Go rates in settings to estimate cost':`Estimated cost <b>£${fmt(kwh*r,2)}</b> at ${fmt(r*100,1)}p/kWh blended`;
+}
+function updateGauge(){
+  updateTimes();
+  const s=parseFloat($('c-start').value),e=parseFloat($('c-end').value);
+  const sv=isNaN(s)?0:Math.min(100,Math.max(0,s)),ev=isNaN(e)?sv:Math.min(100,Math.max(0,e));
+  $('g-base').style.width=sv+'%';$('g-add').style.left=sv+'%';$('g-add').style.width=Math.max(0,ev-sv)+'%';
+  if(isNaN(s)||isNaN(e)){$('g-pct').textContent='Enter before and after';$('g-kwh').textContent='';return;}
+  const d=e-s;$('g-pct').innerHTML=`<b>${d>=0?'+':''}${fmt(d)}%</b> added`;
+  $('g-kwh').textContent=d>0?`≈ ${fmt(d/100*usable(),1)} kWh into the battery`:'';
+}
+
+/* ---------- plan ---------- */
+const DEF_CHARGERS=[{id:'3pin',name:'3-pin plug',kw:2.3,type:'home'}];
+const chargers=()=>settings.chargers&&settings.chargers.length?settings.chargers:DEF_CHARGERS;
+const loss=()=>{const v=settings.lossPct;return v!=null&&v!==''&&isFinite(v)&&v>=0&&v<50?Number(v)/100:0.12;};
+const acKw=()=>Number(curCar().acKw)||(curCar().id==='car1'?6.6:7.4);
+const dcKw=()=>Number(curCar().dcKw)||(curCar().id==='car1'?139:100);
+const isDC=ch=>Number(ch.kw)>22;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function gridPower(ch,pct){if(isDC(ch)){let p=Math.min(Number(ch.kw),dcKw());if(pct>=80)p*=0.35;return p;}return Math.min(Number(ch.kw),acKw());}
+function inOff(t){const d=new Date(t),m=d.getHours()*60+d.getMinutes(),s=minOf(settings.offStart),e=minOf(settings.offEnd);return s<=e?(m>=s&&m<e):(m>=s||m<e);}
+function rateAt(ch,t){if(ch.type==='public')return ch.price!=null&&ch.price!==''?Number(ch.price):null;return homeRate(inOff(t)?1:0);}
+function windowOn(date){const a=tsOf(date,settings.offStart||'00:30');let b=tsOf(date,settings.offEnd||'05:30');if(b<=a)b+=864e5;return {start:a,end:b};}
+function nextOff(){const now=Date.now();if(inOff(now))return Math.ceil(now/60000)*60000;for(let i=0;i<3;i++){const w=windowOn(todayStr(new Date(now+i*864e5)));if(w.start>now)return w.start;}return now;}
+const hm=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const dLabel=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const dur=m=>{m=Math.round(m);return Math.floor(m/60)+'h '+pad(m%60)+'m';};
+function dailyUse(){const a=summarise(entries,'30').avgUsed;if(a>0)return a;const b=summarise(entries,'all').avgUsed;return b>0?b:null;}
+let plan={mode:'one',start:'offpeak',sessions:null,drive:false,charger:null},planResult=null;
+function simulate(from,to,ch,sessions,daily){
+  const U=usable(),L=loss();let pct=from,prevEnd=null;const out=[];
+  sessions.forEach((s,i)=>{
+    if(daily&&prevEnd!=null)pct=Math.max(0,pct-daily*Math.max(0,(s.start-prevEnd)/864e5));
+    const cap=s.even?Math.min(to,pct+(to-pct)/(sessions.length-i)):to;
+    const r={start:s.start,from:pct,grid:0,cost:0,known:true,mins:0,off:0};
+    const limit=s.end??(s.start+72*36e5);let t=s.start;
+    while(pct<cap-1e-9&&t<limit){
+      const gp=gridPower(ch,pct),d=gp*(1-L)/60/U*100,f=Math.min(1,(cap-pct)/d);
+      pct+=d*f;const g=gp/60*f;r.grid+=g;const rate=rateAt(ch,t);if(rate==null)r.known=false;else r.cost+=g*rate;
+      if(ch.type!=='public'&&inOff(t))r.off+=f;r.mins+=f;t+=60000;
+    }
+    r.to=pct;r.finish=s.start+r.mins*60000;out.push(r);prevEnd=r.mins?r.finish:(s.end??s.start);
+  });
+  return out;
+}
+function planSessions(){
+  if(plan.mode==='one'){let st;if(plan.start==='now')st=Math.ceil(Date.now()/60000)*60000;else if(plan.start==='pick'){const d=$('p-sdate').value,t=$('p-stime').value;if(!d||!t)return [];st=tsOf(d,t);}else st=nextOff();return [{start:st,end:null}];}
+  if(plan.mode==='nights'){const n=Math.min(14,Math.max(1,parseInt($('p-nights').value)||1));const first=$('p-nfirst').value||todayStr(new Date(nextOff()));const out=[];for(let i=0;i<n;i++){const d=new Date(first+'T12:00');d.setDate(d.getDate()+i);const w=windowOn(todayStr(d));out.push({start:w.start,end:w.end,even:true});}return out;}
+  return (plan.sessions||[]).filter(s=>s.date&&s.from&&s.to).map(s=>{const a=tsOf(s.date,s.from);let e=tsOf(s.date,s.to);if(e<=a)e+=864e5;return {start:a,end:e};}).filter(s=>isFinite(s.start)&&isFinite(s.end)).sort((a,b)=>a.start-b.start);
+}
+function renderSessRows(){
+  $('p-sessions').innerHTML=(plan.sessions||[]).map((s,i)=>`<div class="sess"><div class="field d"><label for="ps-d${i}">Date</label><input id="ps-d${i}" type="date" data-i="${i}" data-k="date" value="${s.date}"></div><button class="del" type="button" data-rm="${i}">Remove</button><div class="field"><label for="ps-f${i}">From</label><input id="ps-f${i}" type="time" data-i="${i}" data-k="from" value="${s.from}"></div><div class="field"><label for="ps-t${i}">Until</label><input id="ps-t${i}" type="time" data-i="${i}" data-k="to" value="${s.to}"></div></div>`).join('')||'<div class="empty">Add the times you can charge.</div>';
+}
+function renderPlan(){
+  const cs=chargers(),sel=$('p-charger');
+  if(!plan.charger||!cs.find(c=>c.id===plan.charger))plan.charger=(cs.find(c=>c.id===settings.defaultCharger)||cs[0]).id;
+  sel.innerHTML='';cs.forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=c.name+' · '+fmt(Number(c.kw),1)+' kW';sel.appendChild(o);});sel.value=plan.charger;
+  const s=lastState();if($('p-from').value===''&&document.activeElement!==$('p-from')&&s.pct!=null)$('p-from').value=s.pct;
+  if(!$('p-nfirst').value)$('p-nfirst').value=todayStr(new Date(nextOff()));
+  if(!$('p-sdate').value){$('p-sdate').value=todayStr();$('p-stime').value=nowTime();}
+  document.querySelectorAll('#p-mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===plan.mode));
+  document.querySelectorAll('#p-startchips button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===plan.start));
+  $('pm-one').hidden=plan.mode!=='one';$('pm-nights').hidden=plan.mode!=='nights';$('pm-custom').hidden=plan.mode!=='custom';$('p-pick').hidden=plan.start!=='pick';
+  $('p-winhint').textContent=`Charges an equal share each night during your off-peak window (${settings.offStart||'00:30'}–${settings.offEnd||'05:30'}), finishing at your target on the last night.`;
+  const daily=dailyUse();$('p-drivewrap').hidden=plan.mode==='one';$('p-drive').disabled=!daily;if(!daily){$('p-drive').checked=false;plan.drive=false;}
+  $('p-driveinfo').textContent=daily?`Takes off about ${fmt(daily,1)}% a day, your average from the log.`:'Needs a few logged days first.';
+  renderPlanResult();
+}
+function renderPlanResult(){
+  const box=$('p-result'),from=parseFloat($('p-from').value),to=parseFloat($('p-to').value);
+  document.querySelectorAll('#p-tochips button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.v===to)));
+  const ch=chargers().find(c=>c.id===plan.charger);planResult=null;
+  if(ch){const gp=gridPower(ch,50);$('p-power').textContent=`${fmt(gp,1)} kW from the socket, about ${fmt(gp*(1-loss()),1)} kW into the battery`+(isDC(ch)?', slowing above 80%.':'.');}
+  if(isNaN(from)||isNaN(to)||!ch){box.innerHTML='<div class="empty">Enter your battery now and the % you want to reach.</div>';return;}
+  if(to<=from){box.innerHTML=`<div class="empty">You're already at or above ${fmt(to)}%, so there's nothing to charge.</div>`;return;}
+  const sess=planSessions();if(!sess.length){box.innerHTML=`<div class="empty">${plan.mode==='custom'?'Add at least one charging session.':'Pick a start date and time.'}</div>`;return;}
+  const daily=plan.mode!=='one'&&plan.drive?dailyUse():null;
+  const res=simulate(from,to,ch,sess,daily);planResult={res,ch};
+  const sum=k=>res.reduce((a,r)=>a+r[k],0),mins=sum('mins'),grid=sum('grid'),cost=sum('cost'),off=sum('off');
+  const known=res.every(r=>r.known||!r.mins),reach=res[res.length-1].to,done=reach>=to-0.05,fin=[...res].reverse().find(r=>r.mins);
+  const home=ch.type!=='public';
+  const status=done?`<div class="status ok">${fin?`Reaches ${fmt(to)}% by ${dLabel(fin.finish)}, ${hm(fin.finish)}`:`Already at ${fmt(to)}%`}</div>`
+    :`<div class="status warn">Only reaches ${fmt(reach)}% of your ${fmt(to)}% target. ${plan.mode==='nights'?'Add another night.':'Add a session or longer times.'}</div>`;
+  let tips='';
+  if(home&&mins&&off/mins<0.995){const offR=homeRate(1);
+    if(offR!=null&&known)tips+=`<div class="hint">${fmt(off/mins*100)}% of this charge falls in the off-peak window. All at the off-peak rate it would cost £${fmt(grid*offR,2)}.</div>`;
+    const w=windowOn(todayStr());const wl=(w.end-w.start)/60000;
+    if(plan.mode==='one'&&mins>wl)tips+=`<div class="hint">It takes longer than one off-peak window (${dur(wl)}). Try <b>Split over nights</b> to keep it all off-peak.</div>`;}
+  const rows=res.map((r,i)=>{
+    const multi=res.length>1,lab=multi?`<span class="hint">${plan.mode==='nights'?'Night':'Session'} ${i+1}</span>`:'';
+    if(!r.mins)return `<div class="plan-s"><div class="head"><b>${dLabel(r.start)}</b>${lab}</div><div class="s">Not needed: already at ${fmt(r.from)}%.</div></div>`;
+    const nextDay=todayStr(new Date(r.finish))!==todayStr(new Date(r.start));
+    return `<div class="plan-s"><div class="head"><b>${dLabel(r.start)}, ${hm(r.start)} → ${hm(r.finish)}${nextDay?' next day':''}</b>${lab}</div>
+      <div class="gauge-wrap"><div class="gauge sm" aria-hidden="true"><div class="base" style="width:${r.from}%"></div><div class="add" style="left:${r.from}%;width:${Math.max(0,r.to-r.from)}%"></div></div></div>
+      <div class="s">${fmt(r.from)}% → <b>${fmt(r.to)}%</b> · ${dur(r.mins)} · ${fmt(r.grid,1)} kWh · ${r.known?'£'+fmt(r.cost,2):'cost unknown'}${home?' · '+fmt(r.off/r.mins*100)+'% off-peak':''}</div>
+      <button class="ghost" type="button" data-logplan="${i}">Log this charge</button></div>`;}).join('');
+  box.innerHTML=status+`<div class="res-top"><div><div class="label">Charging</div><div class="big">${dur(mins)}</div><div class="note">${res.filter(r=>r.mins).length} session${res.filter(r=>r.mins).length===1?'':'s'}</div></div>`+
+    `<div><div class="label">Cost</div><div class="big">${known?'£'+fmt(cost,2):'–'}</div><div class="note">${known?(home&&mins?fmt(off/mins*100)+'% off-peak':'at '+fmt(Number(ch.price)*100,0)+'p/kWh'):'add your rates in settings'}</div></div>`+
+    `<div><div class="label">Energy</div><div class="big">${fmt(grid,1)}<span class="unit">kWh</span></div><div class="note">from the socket</div></div></div>`+
+    tips+rows+`<div class="hint">Assumes ${fmt(gridPower(ch,50),1)} kW from the ${esc(ch.name)} with ${fmt(loss()*100)}% charging losses${home?', on your Octopus Go rates':''}. Real times vary with temperature and the car's own limits.</div>`;
+}
+function renderChargers(){const cs=chargers(),def=settings.defaultCharger&&cs.find(c=>c.id===settings.defaultCharger)?settings.defaultCharger:cs[0].id;
+  $('s-chargers').innerHTML=cs.map(c=>`<div class="ch-item"><div><div>${esc(c.name)}</div><div class="s">${fmt(Number(c.kw),1)} kW · ${c.type==='public'?'£'+fmt(Number(c.price),2)+'/kWh':'home tariff'}</div></div><button class="pill" type="button" data-defch="${c.id}" aria-pressed="${c.id===def}">${c.id===def?'Default':'Make default'}</button><button class="del" type="button" data-delch="${c.id}"${cs.length<2?' hidden':''}>Delete</button></div>`).join('');}
+const saveS=(patch,msg)=>{const {kind,...rest}=settings;return save(()=>store.saveSettings({...rest,...patch}),msg);};
+
+/* ---------- events ---------- */
+function setDefaults(){const n=new Date();['c','d'].forEach(p=>{$(p+'-date').value=todayStr(n);$(p+'-time').value=nowTime(n);});$('c-sdate').value=todayStr(n);$('c-stime').value='';updateGauge();}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  ['log','plan','stats','hist'].forEach(t=>$('p-'+t).hidden=t!==b.dataset.tab);
+  if(b.dataset.tab==='plan')renderPlan();
+}));
+document.querySelectorAll('.choice button').forEach(b=>b.addEventListener('click',()=>{
+  if(editing)cancelEdit();
+  showForm(b.dataset.form);setDefaults();
+}));
+$('editCancel').addEventListener('click',()=>{cancelEdit();$('tab-hist').click();});
+$('period').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;period=b.dataset.p;
+  document.querySelectorAll('#period button').forEach(x=>x.setAttribute('aria-pressed',x===b));renderStats();});
+['c-start','c-end','c-kwh','c-cost','c-where','c-sdate','c-stime','c-date','c-time'].forEach(id=>$(id).addEventListener('input',updateGauge));
+async function save(fn,okMsg){try{await fn();toast(okMsg);return true;}catch(err){toast(err&&err.code==='quota_exceeded'?'Log is full — delete old entries first':'Couldn’t save. Check your connection and try again.');return false;}}
+$('f-charge').addEventListener('submit',async e=>{e.preventDefault();
+  const date=$('c-date').value,time=$('c-time').value,startPct=+$('c-start').value,endPct=+$('c-end').value;
+  const startTs=tsOf($('c-sdate').value,$('c-stime').value);
+  if(startTs>=tsOf(date,time)){toast('Finish should be after start. For an overnight charge, set the finish date to the next day.');return;}
+  if(endPct<=startPct){toast('Battery after should be higher than before');return;}
+  const kwh=$('c-kwh').value,cost=$('c-cost').value,ts=tsOf(date,time);
+  const ed=editing,odo=ed?(ed.odo??null):null,odoStart=ed?(ed.odoStart??null):null;
+  const entry={id:ed?ed.id:'c-'+Date.now(),kind:'charge',carId:ed?(ed.carId||'car1'):curCar().id,date,ts,startTs,odoStart,odo,startPct,endPct,where:$('c-where').value,kwh:kwh===''?null:+kwh,cost:cost===''?null:+cost};
+  if(await save(()=>store.put(entry),ed?'Charge updated':'Charge saved')){if(ed){cancelEdit();$('tab-hist').click();}else{$('f-charge').reset();setDefaults();updateGauge();renderNow();}}
+});
+$('f-day').addEventListener('submit',async e=>{e.preventDefault();
+  const date=$('d-date').value,time=$('d-time').value,odo=+$('d-odo').value,pct=+$('d-pct').value;
+  const ts=tsOf(date,time);const prev=entries.filter(x=>x.odo!=null&&x.odo!==''&&x.ts<ts&&x.id!==editing?.id).sort((a,b)=>b.ts-a.ts)[0];
+  if(prev&&odo<prev.odo){toast('Odometer is lower than the reading before it ('+fmt(prev.odo)+')');return;}
+  const ed=editing;
+  const entry={id:ed?ed.id:'d-'+Date.now(),kind:'day',carId:ed?(ed.carId||'car1'):curCar().id,date,ts,odo,pct};
+  if(await save(()=>store.put(entry),ed?'Day updated':'Day saved')){if(ed){cancelEdit();$('tab-hist').click();}else{$('f-day').reset();setDefaults();}}
+});
+$('s-save').addEventListener('click',()=>{const k=parseFloat($('s-kwh').value),o=$('s-off').value,p=$('s-peak').value,nm=$('s-name').value.trim(),cur=curCar().id,ac=parseFloat($('s-ac').value),dc=parseFloat($('s-dc').value),ls=$('s-loss').value;
+  const cs=cars().map(c=>c.id===cur?{...c,name:nm||c.name,usableKwh:k>0?k:c.usableKwh,acKw:ac>0?ac:(c.acKw??null),dcKw:dc>0?dc:(c.dcKw??null)}:c);
+  saveS({cars:cs,offRate:o===''?null:+o,peakRate:p===''?null:+p,offStart:$('s-ostart').value||'00:30',offEnd:$('s-oend').value||'05:30',lossPct:ls===''?null:+ls},'Settings saved');});
+$('s-chargers').addEventListener('click',e=>{const d=e.target.closest('[data-defch]'),x=e.target.closest('[data-delch]');
+  if(d){plan.charger=d.dataset.defch;saveS({chargers:chargers(),defaultCharger:d.dataset.defch},'Default charger set');}
+  if(x){const cs=chargers().filter(c=>c.id!==x.dataset.delch);saveS({chargers:cs,defaultCharger:settings.defaultCharger===x.dataset.delch?cs[0].id:(settings.defaultCharger??null)},'Charger deleted');}});
+$('ch-add').addEventListener('click',async()=>{const name=$('ch-name').value.trim(),kw=parseFloat($('ch-kw').value),type=$('ch-type').value,pr=$('ch-price').value;
+  if(!name||!(kw>0)){toast('Enter a name and the power in kW');return;}
+  if(type==='public'&&pr===''){toast('Enter the price per kWh for a fixed-price charger');return;}
+  const c={id:'ch-'+Date.now(),name,kw,type,price:type==='public'?+pr:null};
+  if(await saveS({chargers:chargers().concat(c)},name+' added')){['ch-name','ch-kw','ch-price'].forEach(i=>$(i).value='');}});
+function planInput(e){const el=e.target;
+  if(el.dataset&&el.dataset.k!=null&&plan.sessions){plan.sessions[+el.dataset.i][el.dataset.k]=el.value;}
+  if(el.id==='p-charger')plan.charger=el.value;
+  if(el.id==='p-drive')plan.drive=el.checked;
+  renderPlanResult();}
+$('p-plan').addEventListener('input',planInput);$('p-plan').addEventListener('change',planInput);
+$('p-plan').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.v){$('p-to').value=b.dataset.v;renderPlanResult();}
+  else if(b.dataset.m){plan.mode=b.dataset.m;if(plan.mode==='custom'&&!plan.sessions){plan.sessions=[{date:todayStr(new Date(nextOff())),from:settings.offStart||'00:30',to:settings.offEnd||'05:30'}];renderSessRows();}renderPlan();}
+  else if(b.dataset.s){plan.start=b.dataset.s;renderPlan();}
+  else if(b.dataset.rm!=null){plan.sessions.splice(+b.dataset.rm,1);renderSessRows();renderPlanResult();}
+  else if(b.id==='p-addsess'){plan.sessions=plan.sessions||[];const l=plan.sessions[plan.sessions.length-1];let date=todayStr(new Date(nextOff()));if(l&&l.date){const d=new Date(l.date+'T12:00');d.setDate(d.getDate()+1);date=todayStr(d);}
+    plan.sessions.push({date,from:l?l.from:(settings.offStart||'00:30'),to:l?l.to:(settings.offEnd||'05:30')});renderSessRows();renderPlanResult();}
+  else if(b.dataset.logplan!=null&&planResult){const r=planResult.res[+b.dataset.logplan],ch=planResult.ch;
+    if(editing)cancelEdit();showForm('charge');
+    $('c-sdate').value=todayStr(new Date(r.start));$('c-stime').value=nowTime(new Date(r.start));$('c-date').value=todayStr(new Date(r.finish));$('c-time').value=nowTime(new Date(r.finish));
+    $('c-start').value=Math.round(r.from);$('c-end').value=Math.round(r.to);$('c-kwh').value='';$('c-where').value=ch.type==='public'?'public':'home';$('c-cost').value=ch.type==='public'&&r.known?r.cost.toFixed(2):'';
+    updateGauge();$('tab-log').click();$('f-charge').scrollIntoView({block:'start',behavior:'smooth'});toast('Filled in from your plan. Check it, then save.');}
+});
+$('histList').addEventListener('click',e=>{const ebtn=e.target.closest('[data-edit]');if(ebtn){startEdit(ebtn.dataset.edit);return;}
+  const b=e.target.closest('.del');if(!b)return;
+  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap to confirm';setTimeout(()=>{b.classList.remove('arm');b.textContent='Delete';},3000);return;}
+  save(()=>store.del(b.dataset.id),'Entry deleted');});
+
+$('car-pick').addEventListener('change',e=>{const v=e.target.value;
+  if(v==='__add'){e.target.value=curCar().id;$('settings').open=true;$('tab-log').click();$('n-name').focus();$('n-name').scrollIntoView({block:'center'});return;}
+  if(editing)cancelEdit();setCar(v);toast('Showing '+curCar().name);});
+$('n-add').addEventListener('click',async()=>{const nm=$('n-name').value.trim(),k=parseFloat($('n-kwh').value);
+  if(!nm||!(k>0)){toast('Enter a name and the usable battery size');return;}
+  const id='car-'+Date.now(),{kind,...rest}=settings;
+  if(await save(()=>store.saveSettings({...rest,cars:cars().concat({id,name:nm,usableKwh:k})}),nm+' added')){$('n-name').value='';$('n-kwh').value='';setCar(id);}});
+$('s-delcar').addEventListener('click',async e=>{const b=e.currentTarget;
+  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap again to remove '+curCar().name;setTimeout(()=>{b.classList.remove('arm');b.textContent='Remove this car';},3000);return;}
+  const cur=curCar().id,cs=cars().filter(c=>c.id!==cur),{kind,...rest}=settings;
+  if(await save(()=>store.saveSettings({...rest,cars:cs}),'Car removed'))setCar(cs[0].id);});
+
+$('ex-btn').addEventListener('click',()=>{const {kind,...s}=settings;
+  const json=JSON.stringify({app:'charge-log',version:1,exportedAt:new Date().toISOString(),settings:s,entries:allEntries},null,1);
+  const ta=$('ex-out');ta.value=json;ta.hidden=false;
+  const manual=()=>{ta.focus();ta.select();toast('Select the text below and copy it');};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(json).then(()=>toast('Copied '+allEntries.length+' entries'),manual);else manual();});
+
+$('a-form').addEventListener('submit',async e=>{e.preventDefault();
+  const email=$('a-email').value.trim();if(!email)return;
+  $('a-send').disabled=true;$('a-msg').textContent='Sending…';
+  const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname}});
+  $('a-send').disabled=false;
+  $('a-msg').textContent=error?'Couldn’t send the link: '+error.message:'Check your email for a sign-in link, and open it on this device.';});
+$('signout').addEventListener('click',async()=>{try{await sb.auth.signOut();}catch(e){}signedOut();});
+$('im-btn').addEventListener('click',async e=>{const b=e.currentTarget;let d;
+  try{d=JSON.parse($('im-in').value);}catch(x){toast('That isn’t valid JSON. Paste the whole export.');return;}
+  if(!d||d.app!=='charge-log'||!Array.isArray(d.entries)){toast('That doesn’t look like a Charge Log export');return;}
+  const list=d.entries.filter(x=>x&&x.id&&(x.kind==='charge'||x.kind==='day')&&x.date&&x.ts);
+  if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Tap again to import '+list.length+' entries';
+    setTimeout(()=>{if(!b.disabled){b.classList.remove('arm');b.textContent='Import';}},4000);return;}
+  b.classList.remove('arm');b.disabled=true;b.textContent='Importing…';
+  try{
+    if(d.settings){const {kind,...s}={...settings,...d.settings};
+      const {error}=await sb.from('settings').upsert({user_id:user.id,data:s,updated_at:new Date().toISOString()});if(error)throw error;}
+    for(let i=0;i<list.length;i+=500){const {error}=await sb.from('entries').upsert(list.slice(i,i+500).map(toRow));if(error)throw error;}
+    await loadAll();$('im-in').value='';toast('Imported '+list.length+' entries');
+  }catch(x){toast('Import stopped: '+(x.message||'unknown error'));}
+  b.disabled=false;b.textContent='Import';});
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&user)loadAll().then(()=>setMode(syncedLabel()),()=>{});});
+
+async function boot(){
+  setDefaults();
+  if(!sb){document.body.classList.remove('booting');setMode('Couldn’t load. Check your connection and reload.');return;}
+  const hashErr=new URLSearchParams(location.hash.slice(1)).get('error_description');
+  sb.auth.onAuthStateChange((ev,s)=>{if(s)setTimeout(()=>startSession(s));else if(ev==='SIGNED_OUT')setTimeout(signedOut);});
+  const {data}=await sb.auth.getSession();
+  if(data&&data.session)startSession(data.session);
+  else{signedOut();if(hashErr)$('a-msg').textContent='That link didn’t work ('+hashErr.replace(/\+/g,' ')+'). Request a new one.';}
+}
+boot();
+})();
+</script>
+</body>
+</html>
 
